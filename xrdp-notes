@@ -60,7 +60,7 @@ Setup script
 ============
 ~/xrdp-tune/xrdp-setup.sh installs everything on a fresh Ubuntu 24.04 server (run with sudo):
 KDE Plasma (X11) + apps, xrdp v0.10.6.1 + xorgxrdp v0.10.5 built from source, the xrdp.ini,
-gfx.toml (H.264 bitrate cap)
+gfx.toml (H.264 bitrate uncapped; see the 2026-12-09 entry)
 and sesman.ini changes, startwm.sh, /etc/sysctl.d/90-xrdp.conf, ~/.xsession, and the KDE
 compositing/animation settings for the desktop user.
   sudo ./xrdp-setup.sh             # desktop user = the user who ran sudo
@@ -123,6 +123,25 @@ RFX progressive has no quality or bitrate knob. Levers that do work for this cli
   - /etc/xrdp/xrdp.ini [Xorg] rfx_frame_interval=32 (30 fps instead of 60). Halves bandwidth
     on busy screens, costs snappiness.
 Restart xrdp after editing (log out of RDP first, see the orphaned-session warning above).
+
+H.264 cap removed (2026-12-09)
+==============================
+Superseded the cap above. With xrdp rebuilt with x264 (XRDP_BUILD=1), Windows mstsc
+negotiated H.264 for the first time and the screen came out garbled: leftovers of old
+windows, text in pieces. Cause: vbv_buffer_size = 150 gives a big screen change (a window
+opening) only ~150 kbit for its frame, so x264 drops to the lowest quality and skips most
+blocks. xrdp sends a frame only when the screen changes, so nothing refines a static screen
+afterwards (RFX progressive does refine, which is why the cap looked harmless before).
+
+/etc/xrdp/gfx.toml [x264.default]
+  vbv_max_bitrate = 0         # uncapped, upstream default
+  vbv_buffer_size = 0
+xrdp-setup.sh now writes 0, which also undoes the old cap on existing boxes.
+gfx.toml is read on every new connection: reconnect, no xrdp restart needed.
+Result: H.264 in mstsc is sharp and noticeably faster than RFX.
+
+Sudo note: `XRDP_BUILD=1 sudo ./xrdp-setup.sh` does not reach the script (sudo resets the
+environment). Use `sudo env XRDP_BUILD=1 ./xrdp-setup.sh`.
 
 Lean pass: last-bit latency tuning (2026-09-23)
 ==============================================

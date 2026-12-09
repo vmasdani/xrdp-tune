@@ -7,9 +7,10 @@
 #        sudo ./xrdp-setup.sh someuser
 #        XRDP_DESKTOP=xfce sudo -E ./xrdp-setup.sh   (Xfce instead of KDE Plasma, the default)
 #        NO_RESTART=1 sudo -E ./xrdp-setup.sh   (install.sh uses this; restart later)
-#        XRDP_BUILD=1 sudo -E ./xrdp-setup.sh   (build xrdp from source even when apt has 0.10)
+#        sudo env XRDP_BUILD=1 ./xrdp-setup.sh   (build xrdp from source even when apt has 0.10;
+#                                                 sudo drops a variable set before it)
 #
-# Result: xrdp 0.10.x + xorgxrdp 0.10.x, GFX pipeline (client negotiates RFX Progressive),
+# Result: xrdp 0.10.x + xorgxrdp 0.10.x, GFX pipeline (client negotiates H.264 or RFX Progressive),
 # desktop compositing and animations off, larger TCP buffers.
 # Restarting xrdp kills active RDP sessions.
 set -euo pipefail
@@ -128,14 +129,15 @@ sed -i -E \
   -e 's/^#?tcp_recv_buffer_bytes=.*/tcp_recv_buffer_bytes=4194304/' \
   /etc/xrdp/xrdp.ini
 
-# H.264 bitrate cap for slow links (1.5 Mbps). Applies to clients that negotiate H.264
-# (e.g. Windows mstsc with hardware decode). Clients without it fall back to RFX, which has
-# no bitrate knob. The codec order stays H264, RFX so each client gets the best it can decode.
-# The lan/wan/... sections inherit from default, so the cap covers every connection type.
-# The Ubuntu package is built without x264, so there the cap is idle and every client gets RFX.
+# H.264 bitrate: uncapped (0 = upstream default). An earlier version capped [x264.default] at
+# 1.5 Mbps with a 150 kbit buffer. With that cap a big screen change (a window opening) is
+# squeezed into one tiny frame, and xrdp sends a new frame only when the screen changes
+# again, so the garbled image stays on a static screen. Writing 0 also undoes the old cap.
+# The codec order stays H264, RFX so each client gets the best it can decode.
+# The Ubuntu package is built without x264, so there every client gets RFX anyway.
 [ -f /etc/xrdp/gfx.toml ] && sed -i -E '/^\[x264\.default\]/,/^\[/{
-  s/^vbv_max_bitrate = .*/vbv_max_bitrate = 1_500/
-  s/^vbv_buffer_size = .*/vbv_buffer_size = 150/
+  s/^vbv_max_bitrate = .*/vbv_max_bitrate = 0/
+  s/^vbv_buffer_size = .*/vbv_buffer_size = 0/
 }' /etc/xrdp/gfx.toml
 
 # Default sesman.ini runs the Xorg wrapper, which Xwrapper.config

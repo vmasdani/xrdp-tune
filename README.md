@@ -2,7 +2,26 @@
 
 Fast RDP on a GPU-less budget VPS: Ubuntu 24.04 or 26.04, KDE Plasma or Xfce (X11), xrdp 0.10
 with the GFX pipeline (Ubuntu package on 26.04, built from source on 24.04). Tuned for the Windows App client on Android (RFX Progressive,
-no H.264 decode) and Windows mstsc.
+no H.264 decode) and Windows mstsc (H.264 when xrdp is built with x264).
+
+## Where to go
+
+| I want to | Go to |
+|---|---|
+| Know why a $10 VPS instead of a laptop | [Why this exists](#why-this-exists) |
+| Pick a VPS | [Recommended providers](#recommended-providers) |
+| Set up a new VPS | [Fresh install](#fresh-install), then [Security: RDP over SSH](#security-rdp-over-ssh) |
+| Connect from an Android tablet | [termux-rdp-tunnel.sh](#security-rdp-over-ssh), [Client settings](#client-windows-app-on-android-tablet--keyboard--touchpad) |
+| Connect from Windows | [windows-rdp-tunnel.bat](#from-windows) |
+| Get H.264 (sharp and fast in mstsc) | [Windows thin client (H.264)](#windows-thin-client-h264) |
+| Choose a cheap client machine | [The setup it is built for](#the-setup-it-is-built-for), [Windows thin client (H.264)](#windows-thin-client-h264) |
+| Know what each script does | [Scripts](#scripts) |
+| Fix a black screen after a restart | [After a manual restart](#after-a-manual-restart) |
+| Check codec, nice levels, BBR | [Checks](#checks) |
+| Tune a Windows thin client or gaming PC | [misc/](misc/README.md) |
+| Tune an old Windows laptop | [laptop-windows/](laptop-windows/README.md) |
+| Terminal tools, editor, browser access | [Rust CLI tools](#rust-cli-tools), [Editor: Lite XL](#editor-lite-xl), [Browser access (H.264)](#browser-access-h264) |
+| Read the full change history | [Notes](#notes) |
 
 ## Why this exists
 
@@ -52,6 +71,26 @@ screenshots and logs into AI chats), audio and drive redirection dropped.
 [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), via
 [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Samsung_Galaxy_TabPro_S_(23850808283).jpg).</sub>
 
+## Windows thin client (H.264)
+
+Windows' Remote Desktop client (mstsc) decodes H.264 in hardware. With xrdp built with x264
+(`sudo env XRDP_BUILD=1 ./xrdp-setup.sh`), the desktop arrives as H.264 video instead of
+RemoteFX: noticeably faster and sharp, the closest this gets to a local desktop. The Windows
+App on Android has no H.264 decode and stays on RemoteFX.
+
+Every Intel or AMD chip of the last decade has an H.264 decoder in its GPU, so a small
+Windows laptop makes a very good thin client: entry level, 4 to 8 GB of RAM, eMMC storage,
+a Celeron, Pentium Silver or N100/N200, the kind marketed for schools. The VPS does all the
+work; the laptop only decodes video and sends keystrokes, and its battery lasts.
+[misc/windows-thinclient.bat](misc/README.md#windows-thin-client) tunes it (battery-aware),
+after Win11Debloat and Chris Titus Tech's WinUtil. Connect with
+[windows-rdp-tunnel.bat](#from-windows).
+
+Check the codec after connecting: `using x264 for software encoder` in the log (see
+[Checks](#checks)). If the picture breaks into blocks and leftovers of old windows,
+the H.264 bitrate is capped: `vbv_max_bitrate` and `vbv_buffer_size` under `[x264.default]`
+in `/etc/xrdp/gfx.toml` must be `0` (current `xrdp-setup.sh` writes that).
+
 ## Recommended providers
 
 Not an endorsement, and no affiliate links. These are budget providers that sell KVM VPS
@@ -97,8 +136,9 @@ when the existing one is below RAM / 2). It shows a review and starts only after
 The chosen scripts run with `NO_RESTART=1`, swap first, then xrdp starts once.
 On 24.04 it takes a while: Ubuntu only packages xrdp 0.9 there, so it builds xrdp and
 xorgxrdp 0.10. On 26.04 it installs Ubuntu's xrdp 0.10.1 and xorgxrdp 0.10.2 with apt. That
-build has no x264, so every client gets RFX; set `XRDP_BUILD=1` to build from source anyway
-(newer xrdp, H.264 for clients such as Windows mstsc).
+build has no x264, so every client gets RFX; run `sudo env XRDP_BUILD=1 ./install.sh` to
+build from source anyway (newer xrdp, H.264 for clients such as Windows mstsc). Put the
+variable after `sudo env`: `XRDP_BUILD=1 sudo ...` is dropped by sudo, and apt runs again.
 
 ## KDE Plasma or Xfce
 
@@ -165,6 +205,17 @@ No `tunnel error` in `journalctl -u cloudflared` on the VPS at the time of a dro
 happened between the phone and Cloudflare, not on the VPS. Run once with `CF=0` to tell
 Cloudflare apart from the phone's network.
 
+### From Windows
+
+[windows-rdp-tunnel.bat](windows-rdp-tunnel.bat) is the same tunnel for Windows: double-click
+it or run it in Windows Terminal. Same menu (`1` connect, `2` config, `3` Cloudflare Access
+login, `4` open Remote Desktop; no key within 5 s connects), same reconnect loop and 15 s
+keepalive, direct or through the Cloudflare Tunnel. It uses Windows' built-in OpenSSH client;
+Cloudflare mode also needs `winget install Cloudflare.cloudflared`. Config is kept in
+`%APPDATA%\xrdp-tune\windows-rdp-tunnel.conf`. Once the tunnel is up it opens Remote Desktop
+with a tuned `xrdp-tune.rdp` next to it (32-bit colour so H.264 stays on, LAN profile,
+clipboard only), and keeps Windows from sleeping on idle while it runs.
+
 ### Protecting SSH
 
 **Mandatory: key-only login, no passwords.** Turn SSH password login off, with the key kept in
@@ -198,7 +249,7 @@ to the fail2ban question in `install.sh` then.
 |---|---|---|
 | `install.sh` | Asks, reviews, then runs the chosen scripts below, one start at the end | yes |
 | `xrdp-ugly.sh` | Looks for latency: Breeze Dark (KDE) or Adwaita-dark (Xfce) flat theme, solid black wallpaper, no window borders/shadows, fonts antialiased with hintfull and subpixel rgb, plain 24 px cursor, no clock seconds, notifications off | never |
-| `xrdp-setup.sh` | Plasma or Xfce (`XRDP_DESKTOP=xfce`) + apps, xrdp 0.10 from apt (26.04+) or xrdp 0.10.6.1 + xorgxrdp 0.10.5 from source (24.04, or `XRDP_BUILD=1`), GFX (32 bpp), 4 MB TCP buffers, H.264 bitrate cap, startwm.sh, `.xsession`, compositing/animations off | yes, unless `NO_RESTART=1` |
+| `xrdp-setup.sh` | Plasma or Xfce (`XRDP_DESKTOP=xfce`) + apps, xrdp 0.10 from apt (26.04+) or xrdp 0.10.6.1 + xorgxrdp 0.10.5 from source (24.04, or `XRDP_BUILD=1`), GFX (32 bpp), 4 MB TCP buffers, H.264 bitrate uncapped, startwm.sh, `.xsession`, compositing/animations off | yes, unless `NO_RESTART=1` |
 | `xrdp-snappy.sh` | BBR, `tcp_notsent_lowat`, no slow start after idle, 60 fps frame interval | yes, unless `NO_RESTART=1` |
 | `xrdp-lean.sh` | Channels down to clipboard + drdynvc, xrdp nice -10 / Xorg -5 / desktop 0, fq qdisc, AES-128-GCM first, LogLevel WARNING, no DPMS, 512 KB send buffer (experimental), 8 ms frame interval (experimental), remaining KDE effects and shadows off, or on Xfce wireframe window move/resize, no cursor blink, screen lockers hidden | never |
 | `xrdp-flameshot.sh` | Installs Flameshot, binds Ctrl+Alt+Shift+P to `flameshot gui` (region select, Enter copies to the clipboard, which reaches the client). Applies at the next desktop login | never |
@@ -210,6 +261,7 @@ to the fail2ban question in `install.sh` then.
 | `xrdp-fail2ban.sh` | fail2ban for sshd (journal backend, `mode = aggressive`, ufw bans when ufw is active): 5 failures in 10 min = 1 h ban, doubling up to 1 week. Warns if SSH password login is still on. Config in `/etc/fail2ban/jail.d/xrdp-tune.local`. See [Protecting SSH](#protecting-ssh) | never |
 | `xrdp-swapfile.sh` | Disk swapfile, default RAM / 2 (2 to 8 GB), overflow behind zram. Skips if a disk swap already exists, unless `--add` (extra file: `/swapfile2`, `/swapfile3`, ...); never resizes or removes one | never |
 | `termux-rdp-tunnel.sh` | Runs on the phone (Termux), not the VPS: menu (1 connect, 2 config, 5 s to auto-connect), saved config in `~/.config/termux-rdp-tunnel.conf`, SSH tunnel to xrdp, reconnects by itself, 15 s keepalive, wake lock, direct or through Cloudflare Tunnel. See [Security: RDP over SSH](#security-rdp-over-ssh) | never |
+| `windows-rdp-tunnel.bat` | Runs on a Windows client, not the VPS: the Windows twin of `termux-rdp-tunnel.sh`, plus a tuned `.rdp` file that opens once the tunnel is up. See [From Windows](#from-windows) | never |
 | `rust-tools/rust-tools.sh` | ripgrep, fd, bat, zoxide (apt) plus Starship and Zellij (latest release), zoxide and Starship hooks in `~/.bashrc`. Not part of `install.sh`; see [rust-tools/README.md](rust-tools/README.md) | never |
 
 Each script can run on its own on an existing box. All are idempotent and back up the files
@@ -294,6 +346,14 @@ prefer these tools whenever they are installed.
 old gaming laptop (Intel graphics plus a Fermi GeForce 820M), with WSL 2 for Linux. It
 explains why Windows beats Linux on that hardware (no Fermi driver or Vulkan on Linux, so
 no Counter-Strike 2) and why memory compression stays on.
+
+## Misc: Windows thin client and gaming PC
+
+[misc/](misc/README.md) holds two Windows scripts, not part of `install.sh`, one per machine:
+`windows-thinclient.bat` for a small work laptop that only runs Remote Desktop, a browser and
+Office (every speed tweak that keeps battery life; run after Win11Debloat and Chris Titus
+Tech's WinUtil), and `windows-gaming.bat` for a dedicated gaming PC (frame rate first). Keep
+the two machines separate.
 
 ## Notes
 
