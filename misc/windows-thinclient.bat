@@ -117,7 +117,7 @@ Step "Balanced power plan (battery life kept)" {
 }
 
 Step "On the charger: Wi-Fi max performance; on battery: Wi-Fi saving $WifiPowerSavingOnBattery" {
-    Set-PowerValue 19cad22b-b42b-4e94-a84d-cfdb7b5c8a71 12bbebe6-58d6-4636-95bb-3217ef867c1a 0 $WifiPowerSavingOnBattery
+    Set-PowerValue 19cbb8fa-5279-450e-9fac-8a3d5fedd0c1 12bbebe6-58d6-4636-95bb-3217ef867c1a 0 $WifiPowerSavingOnBattery
 }
 
 Step "On the charger: no USB selective suspend, no PCIe link power saving" {
