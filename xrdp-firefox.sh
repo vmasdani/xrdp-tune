@@ -14,9 +14,9 @@
 #     unloads tabs left idle on a timer, like Brave's memory saver. Firefox's own unloading
 #     only starts once RAM runs low, so idle tabs otherwise sit in zram.
 #     Defaults (3rdparty policy, the add-on's options page still overrides): discard after
-#     5 minutes once more than 1 inactive tab is loaded (add-on defaults: 10 minutes, 6 tabs).
-#     Aggressive on purpose, to keep RAM free. Going back to a discarded tab reloads it, and on
-#     2 vCPUs a page load can take both cores for seconds; raise "period" if that bothers you.
+#     10 minutes once more than 1 inactive tab is loaded (add-on defaults: 10 minutes, 6 tabs).
+#     Going back to a discarded tab reloads it, and on 2 vCPUs a page load can take both cores
+#     for seconds, so not shorter. Raise "period" (seconds) for fewer reloads.
 # Preferences (set through the policy as defaults, so about:config can still change them):
 #   general.smoothScroll false          one frame per scroll step, not an animated glide
 #   ui.prefersReducedMotion 1           Firefox UI and sites that honour it drop animations
@@ -107,7 +107,7 @@ cat > /etc/firefox/policies/policies.json <<'EOF'
     },
     "3rdparty": {
       "Extensions": {
-        "{c2c003ee-bd69-42a2-b0e9-6f34222cb046}": { "period": 300, "number": 1 }
+        "{c2c003ee-bd69-42a2-b0e9-6f34222cb046}": { "period": 600, "number": 1 }
       }
     },
     "Preferences": {
