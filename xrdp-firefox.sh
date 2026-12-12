@@ -1,6 +1,8 @@
 #!/bin/bash
 # Firefox (.deb from Mozilla's apt repo, not the snap), tuned for a GPU-less VPS behind xrdp.
 # Run: sudo ./xrdp-firefox.sh
+# Brave comes first: this script never sets Firefox as the default browser, and
+# DontCheckDefaultBrowser stops Firefox asking. xrdp-brave.sh sets Brave as the default.
 # Never restarts xrdp. Close Firefox first; policies apply at its next start.
 #
 # Package: Mozilla's apt repo, pinned above Ubuntu's snap transitional package. The .deb starts

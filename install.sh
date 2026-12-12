@@ -8,7 +8,7 @@
 #   xrdp-lean.sh       channels, priority, fq, TLS, logging, desktop trims (frame interval 8 ms)
 #   xrdp-ugly.sh       looks for latency: flat dark theme, 1-bit fonts, plain cursor, no notifications
 #   xrdp-flameshot.sh  flameshot screenshots on Ctrl+Alt+Shift+P
-#   xrdp-brave.sh      Brave browser, policies and flags for a GPU-less desktop
+#   xrdp-brave.sh      Brave browser (default pick, set as default browser), policies and flags
 #   xrdp-firefox.sh    or Firefox (.deb, not snap), policies for a GPU-less desktop
 #   xrdp-litexl.sh     Lite XL editor (VS Code-like, light), no animations or cursor blink
 #   xrdp-fail2ban.sh   fail2ban: bans SSH brute force (skip behind a Cloudflare Tunnel)
