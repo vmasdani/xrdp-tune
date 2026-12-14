@@ -69,6 +69,11 @@ used open-source projects, but read the repository first if you want to know wha
   Wi-Fi at max performance, no USB selective suspend, no PCIe link power saving. On battery,
   Wi-Fi saving goes from medium to low (`$WifiPowerSavingOnBattery`), since a dozing Wi-Fi
   card delays every RDP frame and keypress.
+- **Wi-Fi Direct off:** the Wi-Fi Direct virtual adapters, cross-device resume and sharing
+  across devices. They take the Wi-Fi card off its channel now and then, which freezes RDP
+  for 2 to 3 s (see [Troubleshooting](../README.md#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct)).
+  The cost is casting to a TV or wireless display (Miracast, Win+K), Nearby sharing and
+  Mobile hotspot; `$DisableWifiDirect = $false` keeps them.
 - **Memory:** compression stays on, and so does SysMain, which runs it. On 4 to 8 GB the
   alternative is paging to eMMC, which is far slower.
 - **CPU:** priority boost for the window in front (the Remote Desktop window).
@@ -83,7 +88,7 @@ used open-source projects, but read the repository first if you want to know wha
   Saver. Hardware acceleration stays on (a real GPU, unlike a VM).
 - **Kept on by default** (settings at the top of the file): hibernation (a laptop hibernates
   at critical battery), Memory Integrity and VBS (security on a work machine).
-- Printing, Bluetooth, sound, webcam and Windows Update keep working.
+- Printing, Bluetooth, sound, webcam, Wi-Fi and Windows Update keep working.
 
 ### Remote Desktop settings
 

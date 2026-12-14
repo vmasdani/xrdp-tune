@@ -39,6 +39,12 @@ $DisableHibernation = $false
 # adds delay to every RDP frame and keypress. 1 costs little battery. On the charger: 0.
 $WifiPowerSavingOnBattery = 1
 
+# Wi-Fi Direct and the cross-device features (cross-device resume, sharing across devices)
+# pull the Wi-Fi card off its channel now and then, which freezes RDP for 2 to 3 s.
+# Turning them off loses casting to a TV or wireless display (Miracast, Win+K), Nearby
+# sharing and Mobile hotspot. $false keeps them.
+$DisableWifiDirect = $true
+
 # Memory Integrity (HVCI) and Virtualization-based Security: turning them off is the
 # biggest single speed-up on a low-end CPU, but it REDUCES SECURITY against kernel-level
 # malware. This is a work machine, so the default keeps them on.
@@ -124,6 +130,21 @@ Step "On the charger: no USB selective suspend, no PCIe link power saving" {
     Set-PowerValue 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0
     Set-PowerValue sub_pciexpress ASPM 0
     cmd /c "powercfg /setactive scheme_current >nul 2>&1"
+}
+
+# Wi-Fi Direct shares the one Wi-Fi radio. When cross-device resume or sharing across
+# devices uses it for discovery, the card leaves the access point's channel for a moment
+# and RDP freezes for 2 to 3 s, then catches up: no packet loss, irregular bursts.
+# The normal Wi-Fi connection is not touched.
+Step "Wi-Fi Direct, cross-device resume and sharing across devices off" {
+    if (-not $DisableWifiDirect) {
+        return 'kept on (see settings at the top)'
+    }
+    Get-PnpDevice -FriendlyName 'Microsoft Wi-Fi Direct Virtual Adapter*' -PresentOnly -ErrorAction SilentlyContinue |
+        Where-Object Status -eq 'OK' | Disable-PnpDevice -Confirm:$false
+    Set-Dword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP' RomeSdkChannelUserAuthzPolicy 0
+    Set-Dword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' IsResumeAllowed 0
+    Stop-Process -Name CrossDeviceResume -Force -ErrorAction SilentlyContinue
 }
 
 # 0x26: short, variable quanta with the biggest boost for the window in front. The
