@@ -69,11 +69,14 @@ used open-source projects, but read the repository first if you want to know wha
   Wi-Fi at max performance, no USB selective suspend, no PCIe link power saving. On battery,
   Wi-Fi saving goes from medium to low (`$WifiPowerSavingOnBattery`), since a dozing Wi-Fi
   card delays every RDP frame and keypress.
-- **Wi-Fi Direct off:** the Wi-Fi Direct virtual adapters, cross-device resume and sharing
-  across devices. They take the Wi-Fi card off its channel now and then, which freezes RDP
-  for 2 to 3 s (see [Troubleshooting](../README.md#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct-and-power-saving)).
-  The cost is casting to a TV or wireless display (Miracast, Win+K), Nearby sharing and
-  Mobile hotspot; `$DisableWifiDirect = $false` keeps them.
+- **Wi-Fi Direct off:** the Wi-Fi Direct virtual adapters, cross-device resume (OneDrive
+  resume too), sharing across devices, Nearby sharing, and the Connected Devices Platform
+  under them: policy `EnableCdp=0`, `CDPSvc` disabled, and the `CDPUserSvc` template
+  disabled so no per-user copy starts again. They take the Wi-Fi card off its channel now
+  and then, which freezes RDP for 2 to 3 s (see [Troubleshooting](../README.md#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct-and-power-saving)).
+  The cost is casting to a TV or wireless display (Miracast, Win+K), Nearby sharing, Mobile
+  hotspot, Phone Link and clipboard sync across devices; `$DisableWifiDirect = $false` keeps
+  them.
 - **Realtek Wi-Fi power saving off:** Leisure Power Save (`bLeisurePs`) and PCIe ASPM
   (`PciASPM`) in the Wi-Fi adapter's driver key, which the power plan does not reach. Needed
   together with Wi-Fi Direct off: either one alone still let freezes through. It prints the

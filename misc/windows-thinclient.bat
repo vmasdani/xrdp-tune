@@ -39,10 +39,12 @@ $DisableHibernation = $false
 # adds delay to every RDP frame and keypress. 1 costs little battery. On the charger: 0.
 $WifiPowerSavingOnBattery = 1
 
-# Wi-Fi Direct and the cross-device features (cross-device resume, sharing across devices)
-# pull the Wi-Fi card off its channel now and then, which freezes RDP for 2 to 3 s.
-# Turning them off loses casting to a TV or wireless display (Miracast, Win+K), Nearby
-# sharing and Mobile hotspot. $false keeps them.
+# Wi-Fi Direct and the cross-device features (cross-device resume, sharing across devices,
+# Nearby sharing, and the Connected Devices Platform service under them, CDPSvc and
+# CDPUserSvc, disabled for good) pull the Wi-Fi card off its channel now and then, which
+# freezes RDP for 2 to 3 s. Turning them off loses casting to a TV or wireless display
+# (Miracast, Win+K), Nearby sharing, Mobile hotspot, Phone Link and clipboard sync across
+# devices. $false keeps them.
 $DisableWifiDirect = $true
 
 # Realtek Wi-Fi power saving (Leisure Power Save, bLeisurePs; PCIe ASPM, PciASPM) in the
@@ -143,15 +145,26 @@ Step "On the charger: no USB selective suspend, no PCIe link power saving" {
 # devices uses it for discovery, the card leaves the access point's channel for a moment
 # and RDP freezes for 2 to 3 s, then catches up: no packet loss, irregular bursts.
 # The normal Wi-Fi connection is not touched.
-Step "Wi-Fi Direct, cross-device resume and sharing across devices off" {
+Step "Wi-Fi Direct, cross-device features and Connected Devices Platform off" {
     if (-not $DisableWifiDirect) {
         return 'kept on (see settings at the top)'
     }
     Get-PnpDevice -FriendlyName 'Microsoft Wi-Fi Direct Virtual Adapter*' -PresentOnly -ErrorAction SilentlyContinue |
         Where-Object Status -eq 'OK' | Disable-PnpDevice -Confirm:$false
     Set-Dword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP' RomeSdkChannelUserAuthzPolicy 0
+    Set-Dword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP' NearShareChannelUserAuthzPolicy 0
     Set-Dword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' IsResumeAllowed 0
+    Set-Dword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' IsOneDriveResumeAllowed 0
     Stop-Process -Name CrossDeviceResume -Force -ErrorAction SilentlyContinue
+    # Connected Devices Platform, the service under all cross-device features. Policy
+    # "Continue experiences on this device" off, the system service disabled, and the
+    # per-user service's template disabled (Set-Service refuses per-user services; every
+    # user's CDPUserSvc_xxxxx copy is made from the template at sign-in).
+    Set-Dword 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' EnableCdp 0
+    Get-Service CDPUserSvc_* -ErrorAction SilentlyContinue | Stop-Service -Force -ErrorAction SilentlyContinue
+    Stop-Service CDPSvc -Force -ErrorAction SilentlyContinue
+    Set-Service CDPSvc -StartupType Disabled
+    Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CDPUserSvc' -Name Start -Value 4 -Type DWord
 }
 
 # Takes effect at the restart this script asks for (or Restart-NetAdapter).

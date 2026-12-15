@@ -482,19 +482,32 @@ How the two were told apart:
   5 GHz channel (149, 6% utilisation), above the driver's roaming threshold of -70.
 - Windows' own Wi-Fi power plan: the laptop was on the charger at max performance.
 
-**Fix.** [misc/windows-thinclient.bat](misc/README.md#windows-thin-client) does both as one
-step ("Wi-Fi Direct, cross-device features and Realtek Wi-Fi power saving off"). By hand, in
-an elevated (administrator) PowerShell:
+**Fix.** [misc/windows-thinclient.bat](misc/README.md#windows-thin-client) does both
+(`$DisableWifiDirect`, `$DisableRealtekWifiPowerSave`). By hand, in an elevated
+(administrator) PowerShell:
 
 ```powershell
 # 1. Wi-Fi Direct virtual adapters off (the ones actually present; leftovers are skipped)
 Get-PnpDevice -FriendlyName 'Microsoft Wi-Fi Direct Virtual Adapter*' -PresentOnly |
     Where-Object Status -eq 'OK' | Disable-PnpDevice -Confirm:$false
-# Sharing across devices off, cross-device resume off (also at the next boot)
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP' RomeSdkChannelUserAuthzPolicy 0 -Type DWord
-New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' -Force | Out-Null
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' IsResumeAllowed 0 -Type DWord
+# Sharing across devices, Nearby sharing, cross-device resume and OneDrive resume off
+$cdp = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP'
+$cdr = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration'
+# Create keys only when missing: New-Item -Force on an existing key deletes its values
+foreach ($k in $cdp, $cdr) { if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null } }
+Set-ItemProperty $cdp RomeSdkChannelUserAuthzPolicy 0 -Type DWord
+Set-ItemProperty $cdp NearShareChannelUserAuthzPolicy 0 -Type DWord
+Set-ItemProperty $cdr IsResumeAllowed 0 -Type DWord
+Set-ItemProperty $cdr IsOneDriveResumeAllowed 0 -Type DWord
 Stop-Process -Name CrossDeviceResume -Force -ErrorAction SilentlyContinue
+# Connected Devices Platform off for good: policy, system service, per-user service template
+$pol = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
+if (-not (Test-Path $pol)) { New-Item $pol -Force | Out-Null }
+Set-ItemProperty $pol EnableCdp 0 -Type DWord
+Get-Service CDPUserSvc_* | Stop-Service -Force
+Stop-Service CDPSvc -Force
+Set-Service CDPSvc -StartupType Disabled
+Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CDPUserSvc' Start 4 -Type DWord
 
 # 2. Realtek power saving off: find the Wi-Fi adapter's driver key
 $guid  = (Get-NetAdapter -Name Wi-Fi).InterfaceGuid
@@ -512,8 +525,8 @@ Adjust `-Name Wi-Fi` if your adapter has another name (`Get-NetAdapter` lists th
 part 2 if the key has no `bLeisurePs` value: that is not a Realtek driver with this setting.
 Restarting the adapter drops Wi-Fi for a few seconds, which also ends the SSH tunnel; the
 tunnel scripts reconnect by themselves. What you lose: casting to a TV or wireless display
-(Miracast, Win+K), Nearby sharing, Mobile hotspot, picking up phone apps on the PC, and some
-battery life on a laptop.
+(Miracast, Win+K), Nearby sharing, Mobile hotspot, Phone Link, picking up phone apps on the
+PC, clipboard sync across devices, and some battery life on a laptop.
 
 **Revert.** Put back the old values printed above (the defaults here were `bLeisurePs=2`,
 `PciASPM=5`); `$key` comes from part 2 of the fix:
@@ -523,15 +536,22 @@ Get-PnpDevice -FriendlyName 'Microsoft Wi-Fi Direct Virtual Adapter*' -PresentOn
     Enable-PnpDevice -Confirm:$false
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP' RomeSdkChannelUserAuthzPolicy 1 -Type DWord
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' IsResumeAllowed 1 -Type DWord
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' IsOneDriveResumeAllowed 1 -Type DWord
+Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' EnableCdp
+Set-Service CDPSvc -StartupType Automatic
+Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CDPUserSvc' Start 2 -Type DWord
 Set-ItemProperty $key.PSPath -Name bLeisurePs -Value '2'
 Set-ItemProperty $key.PSPath -Name PciASPM -Value '5'
 Restart-NetAdapter -Name Wi-Fi
 ```
 
+Restart Windows after reverting so the Connected Devices Platform services start again.
+
 **Check after a restart.** Windows starts `CrossDeviceResume` again at boot unless
-`IsResumeAllowed` is 0, and a driver update can bring the Wi-Fi Direct adapter or the
-driver defaults back. Run the ping loop above during normal use; note the time of any
-freeze.
+`IsResumeAllowed` is 0, and starts the Connected Devices Platform services (`CDPSvc`,
+`CDPUserSvc_xxxxx`) on demand unless they are disabled. A driver update can bring the Wi-Fi
+Direct adapter or the driver defaults back. Run the ping loop above during normal use; note
+the time of any freeze.
 
 **If it still freezes.** Turn off band steering ("Smart Connect") on the router, so it stops
 nudging the laptop between its 2.4 and 5 GHz networks. Test once over Ethernet or a USB
