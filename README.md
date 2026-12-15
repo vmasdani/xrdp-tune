@@ -4,7 +4,95 @@ Fast RDP on a GPU-less budget VPS: Ubuntu 24.04 or 26.04, KDE Plasma or Xfce (X1
 with the GFX pipeline (Ubuntu package on 26.04, built from source on 24.04). Tuned for the Windows App client on Android (RFX Progressive,
 no H.264 decode) and Windows mstsc (H.264 when xrdp is built with x264).
 
-## Where to go
+## Quick start
+
+### VPS
+
+1. Create a fresh VPS with Ubuntu 26.04 (see [Recommended providers](#recommended-providers))
+   and SSH to it.
+2. Install:
+
+   ```
+   git clone https://github.com/vmasdani/xrdp-tune
+   cd xrdp-tune
+   sudo ./install.sh
+   ```
+
+   It asks what to install, shows a review, and starts after `y`. Details:
+   [Fresh install](#fresh-install).
+3. Create a Cloudflare Tunnel and run its install command on the VPS. In the
+   [Cloudflare Zero Trust dashboard](https://one.dash.cloudflare.com): **Networks** >
+   **Tunnels** > **Create a tunnel** > **Cloudflared**, give it a name, pick Debian/Ubuntu
+   64-bit, and run the install command it shows on the VPS (it installs `cloudflared` and
+   runs `sudo cloudflared service install <token>`). Then add a public hostname for it:
+   subdomain such as `ssh`, your domain, service type **SSH**, URL `localhost:22`. That
+   hostname (`ssh.example.com`) is what the client scripts connect to.
+4. Register an SSH key. Let a tool generate it; never type or paste a key together by hand.
+   - **Bitwarden (preferred):** **New** > **SSH key**. The private key stays in the vault.
+   - **ssh-keygen:** ECDSA P-384 is recommended: `ssh-keygen -t ecdsa -b 384`. Then import
+     the private key into a Bitwarden SSH key item so it is not only on one machine.
+
+   Add the public key line to `~/.ssh/authorized_keys` on the VPS. Step by step, with the
+   Bitwarden SSH agent: [ssh-keys-only.md](ssh-keys-only.md).
+
+### Client
+
+**Android:**
+
+1. Install [Termux from F-Droid](https://f-droid.org/packages/com.termux/), not from the
+   Play Store: the Play Store build is outdated and its `cloudflared` is too old. Then
+   `pkg install openssh cloudflared curl`.
+2. Install the Windows App from the Play Store.
+3. In Termux, get and run [termux-rdp-tunnel.sh](termux-rdp-tunnel.sh):
+
+   ```
+   curl -O https://raw.githubusercontent.com/vmasdani/xrdp-tune/main/termux-rdp-tunnel.sh
+   chmod +x termux-rdp-tunnel.sh && ./termux-rdp-tunnel.sh
+   ```
+
+   On first connect it asks for the hostname from step 3, user, key and Cloudflare or
+   direct. Leave Termux running, and set it to "Unrestricted" in Android's battery settings.
+4. In the Windows App, add a PC at `127.0.0.1:3388` (the script's local port, not the VPS
+   address) and log in with the desktop user's name and password on the VPS.
+
+**Windows:**
+
+1. Install `cloudflared` (`winget install Cloudflare.cloudflared`), then run
+   [windows-rdp-tunnel.bat](windows-rdp-tunnel.bat) (double-click, or from Windows
+   Terminal). It asks for the same settings on first connect.
+2. Once the tunnel is up it opens Remote Desktop Connection with a tuned `xrdp-tune.rdp`.
+   Log in with the desktop user's name and password on the VPS. Details:
+   [From Windows](#from-windows).
+
+### Optional: hardening
+
+Only after you have connected through the Cloudflare Tunnel at least once, and with one SSH
+session kept open until the last check passes:
+
+1. Close every inbound port on the VPS, 22 included, in the provider's firewall or security
+   group (or `sudo ufw default deny incoming && sudo ufw enable`). `cloudflared` only connects
+   out, so the tunnel keeps working. The provider's web console still gets you in if
+   something breaks.
+2. Turn off SSH password login: [ssh-keys-only.md](ssh-keys-only.md), step 5. Check with
+   `sudo sshd -T | grep -i authentication`.
+3. Put Cloudflare Access in front of the SSH hostname, so only you can even reach sshd:
+   1. Zero Trust dashboard > **Access** > **Applications** > **Add an application** >
+      **Self-hosted**.
+   2. Name it (for example `ssh`), and under the application domain enter the SSH hostname
+      from VPS step 3 (`ssh.example.com`).
+   3. Add a policy: action **Allow**, include **Emails** = your own email address. Leave
+      the login method on **One-time PIN** (a code by email) unless you have set up another
+      identity provider.
+   4. Save. No API token or extra permission is needed when you set it up in the dashboard.
+      (Doing it with an API token instead needs **Account > Access: Apps and Policies >
+      Edit**.)
+
+   The client scripts detect Access by themselves: on the next connect they print one login
+   URL, you open it and enter the emailed code, and the token is cached until it expires.
+   Menu `3` logs in ahead of time.
+
+### Everything else
+
 
 | I want to | Go to |
 |---|---|
