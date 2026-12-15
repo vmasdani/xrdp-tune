@@ -71,9 +71,14 @@ used open-source projects, but read the repository first if you want to know wha
   card delays every RDP frame and keypress.
 - **Wi-Fi Direct off:** the Wi-Fi Direct virtual adapters, cross-device resume and sharing
   across devices. They take the Wi-Fi card off its channel now and then, which freezes RDP
-  for 2 to 3 s (see [Troubleshooting](../README.md#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct)).
+  for 2 to 3 s (see [Troubleshooting](../README.md#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct-and-power-saving)).
   The cost is casting to a TV or wireless display (Miracast, Win+K), Nearby sharing and
   Mobile hotspot; `$DisableWifiDirect = $false` keeps them.
+- **Realtek Wi-Fi power saving off:** Leisure Power Save (`bLeisurePs`) and PCIe ASPM
+  (`PciASPM`) in the Wi-Fi adapter's driver key, which the power plan does not reach. Needed
+  together with Wi-Fi Direct off: either one alone still let freezes through. It prints the
+  old values, applies after the restart, and skips cards whose driver has no `bLeisurePs`.
+  Costs some battery; `$DisableRealtekWifiPowerSave = $false` keeps it.
 - **Memory:** compression stays on, and so does SysMain, which runs it. On 4 to 8 GB the
   alternative is paging to eMMC, which is far slower.
 - **CPU:** priority boost for the window in front (the Remote Desktop window).

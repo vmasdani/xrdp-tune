@@ -45,6 +45,13 @@ $WifiPowerSavingOnBattery = 1
 # sharing and Mobile hotspot. $false keeps them.
 $DisableWifiDirect = $true
 
+# Realtek Wi-Fi power saving (Leisure Power Save, bLeisurePs; PCIe ASPM, PciASPM) in the
+# adapter's driver key, which the power plan does not reach. The radio dozes between bursts
+# of traffic and wakes late, which also freezes RDP for 1 to 3 s. Needed together with the
+# Wi-Fi Direct setting above: either one alone still let freezes through. Costs some battery
+# on battery too. Skipped on cards whose driver has no such values. $false keeps it.
+$DisableRealtekWifiPowerSave = $true
+
 # Memory Integrity (HVCI) and Virtualization-based Security: turning them off is the
 # biggest single speed-up on a low-end CPU, but it REDUCES SECURITY against kernel-level
 # malware. This is a work machine, so the default keeps them on.
@@ -145,6 +152,30 @@ Step "Wi-Fi Direct, cross-device resume and sharing across devices off" {
     Set-Dword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP' RomeSdkChannelUserAuthzPolicy 0
     Set-Dword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' IsResumeAllowed 0
     Stop-Process -Name CrossDeviceResume -Force -ErrorAction SilentlyContinue
+}
+
+# Takes effect at the restart this script asks for (or Restart-NetAdapter).
+Step "Realtek Wi-Fi power saving off (bLeisurePs, PciASPM in the driver key)" {
+    if (-not $DisableRealtekWifiPowerSave) {
+        return 'kept on (see settings at the top)'
+    }
+    $class = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}'
+    $changed = @()
+    foreach ($nic in Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object NdisPhysicalMedium -eq 9) {
+        $key = Get-ChildItem $class -ErrorAction SilentlyContinue | Where-Object {
+            (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).NetCfgInstanceId -eq $nic.InterfaceGuid
+        } | Select-Object -First 1
+        if (-not $key) { continue }
+        $props = Get-ItemProperty $key.PSPath
+        if ($null -eq $props.bLeisurePs) { continue }
+        Write-Host "       $($nic.InterfaceDescription): bLeisurePs $($props.bLeisurePs) -> 0, PciASPM $($props.PciASPM) -> 0"
+        Set-ItemProperty $key.PSPath -Name bLeisurePs -Value '0'
+        if ($null -ne $props.PciASPM) { Set-ItemProperty $key.PSPath -Name PciASPM -Value '0' }
+        $changed += $nic.Name
+    }
+    if (-not $changed) {
+        return 'no Wi-Fi adapter with a Realtek bLeisurePs value'
+    }
 }
 
 # 0x26: short, variable quanta with the biggest boost for the window in front. The

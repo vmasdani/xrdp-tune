@@ -106,7 +106,7 @@ session kept open until the last check passes:
 | Know what each script does | [Scripts](#scripts) |
 | Fix a black screen after a restart | [After a manual restart](#after-a-manual-restart) |
 | Check codec, nice levels, BBR | [Checks](#checks) |
-| Fix 2-3 s freezes on a Wi-Fi client | [Troubleshooting: periodic RDP freezes on Wi-Fi](#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct) |
+| Fix 2-3 s freezes on a Wi-Fi client | [Troubleshooting: periodic RDP freezes on Wi-Fi](#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct-and-power-saving) |
 | Tune a Windows thin client or gaming PC | [misc/](misc/README.md) |
 | Tune an old Windows laptop | [laptop-windows/](laptop-windows/README.md) |
 | Terminal tools, editor, browser access | [Rust CLI tools](#rust-cli-tools), [Editor: Lite XL](#editor-lite-xl), [Browser access (H.264)](#browser-access-h264) |
@@ -393,13 +393,13 @@ sudo grep -aiE 'gfx|rfx|h\.?264|codec' /var/log/xrdp.log | tail   # needs LogLev
   Flameshot). Combos that Android or One UI grab first never arrive; pick bindings around them.
 - 5 GHz Wi-Fi. Colour depth must stay 32 bpp or GFX turns off.
 
-## Troubleshooting: periodic 2-3 s RDP freezes on Wi-Fi (Wi-Fi Direct)
+## Troubleshooting: periodic 2-3 s RDP freezes on Wi-Fi (Wi-Fi Direct and power saving)
 
 **Symptom.** The RDP session (mstsc over the local SSH tunnel to xrdp) freezes for 2 to 3
 seconds every few minutes while you are using it, then carries on as if nothing happened.
 The freezes come in irregular bursts, sometimes three in half a minute, sometimes none for
 an hour. Pinging the gateway shows the same thing: most replies take 1 to 2 ms, but now and
-then one comes back after about 2200 to 3100 ms, and nothing is lost.
+then one comes back after about 1100 to 3100 ms, and nothing is lost.
 
 **Find out which side holds the packets.** Ping the router and an internet host such as
 `1.1.1.1` side by side, once a second:
@@ -416,16 +416,31 @@ together, which points at the client's own Wi-Fi radio, not at the router or the
 link. A spike on the router ping alone does not prove the router is at fault: that ping
 crosses the same Wi-Fi link.
 
-**Root cause: Wi-Fi Direct and the cross-device features.** Windows keeps Wi-Fi Direct
-virtual adapters on the same card (Device Manager > Network adapters, "Microsoft Wi-Fi Direct
-Virtual Adapter"). Cross-device resume (the `CrossDeviceResume` process) and sharing across
-devices (Settings > Apps > Advanced app settings > Share across devices) use them for
-discovery. While Wi-Fi Direct listens or searches, the card leaves your access point's
-channel for a moment; your traffic waits until it comes back, then arrives all at once. That
-matches the symptom exactly: both pings delayed by the same amount, no loss, irregular
-bursts. It also does not show up as a Windows background scan, which is why a Wi-Fi trace of
-WLAN AutoConfig finds nothing. A single-radio card such as the Realtek 8821CE has no second
-radio to do this on, so it shows most clearly there.
+**Root cause: two sources, and both have to go.** Either one alone still lets freezes
+through.
+
+1. **Wi-Fi Direct and the cross-device features.** Windows keeps Wi-Fi Direct virtual
+   adapters on the same card (Device Manager > Network adapters, "Microsoft Wi-Fi Direct
+   Virtual Adapter"). Cross-device resume (the `CrossDeviceResume` process) and sharing
+   across devices (Settings > Apps > Advanced app settings > Share across devices) use them
+   for discovery. While Wi-Fi Direct listens or searches, the card leaves your access
+   point's channel for a moment; your traffic waits until it comes back, then arrives all at
+   once. This does not show up as a Windows background scan, which is why a Wi-Fi trace of
+   WLAN AutoConfig finds nothing.
+2. **The Realtek driver's power saving.** Leisure Power Save (hidden driver value
+   `bLeisurePs=2`) lets the radio doze between bursts of traffic, and PCIe ASPM
+   (`PciASPM=5`) lets the card's PCIe link sleep. Waking up late holds frames the same way.
+   Windows' own Wi-Fi power plan setting does not control these; they sit in the adapter's
+   driver key.
+
+How the two were told apart:
+
+| Wi-Fi Direct and cross-device | Realtek power saving | Result |
+|---|---|---|
+| on | on (default) | freezes every few minutes |
+| on | off | clean for 15 minutes, then a 3104 ms freeze |
+| off | off | 20 minutes of RDP use, 4605 pings at 250 ms, none over 300 ms, 4 over 50 ms |
+| off (cross-device resume restarted at boot) | on again | freezes back the next morning: 1149 ms, 3033 ms |
 
 **What was ruled out on the way.**
 
@@ -437,46 +452,58 @@ radio to do this on, so it shows most clearly there.
   does not allow auto switch".
 - Weak signal and the driver's own roaming scans. The signal was -57 to -63 dBm on a clean
   5 GHz channel (149, 6% utilisation), above the driver's roaming threshold of -70.
-- The Realtek driver's power saving. Turning off Leisure Power Save (`bLeisurePs=0`) and PCIe
-  ASPM (`PciASPM=0`) in the adapter's driver key looked like a fix for 15 minutes, then a
-  3104 ms freeze came back with both still off.
 - Windows' own Wi-Fi power plan: the laptop was on the charger at max performance.
 
-**Fix.** [misc/windows-thinclient.bat](misc/README.md#windows-thin-client) does this as one
-step ("Wi-Fi Direct, cross-device resume and sharing across devices off"). By hand, in an
-elevated (administrator) PowerShell:
+**Fix.** [misc/windows-thinclient.bat](misc/README.md#windows-thin-client) does both as one
+step ("Wi-Fi Direct, cross-device features and Realtek Wi-Fi power saving off"). By hand, in
+an elevated (administrator) PowerShell:
 
 ```powershell
-# Wi-Fi Direct virtual adapters off (the ones actually present; leftovers are skipped)
+# 1. Wi-Fi Direct virtual adapters off (the ones actually present; leftovers are skipped)
 Get-PnpDevice -FriendlyName 'Microsoft Wi-Fi Direct Virtual Adapter*' -PresentOnly |
-    Disable-PnpDevice -Confirm:$false
-# Sharing across devices off, cross-device resume off
+    Where-Object Status -eq 'OK' | Disable-PnpDevice -Confirm:$false
+# Sharing across devices off, cross-device resume off (also at the next boot)
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP' RomeSdkChannelUserAuthzPolicy 0 -Type DWord
 New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' -Force | Out-Null
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' IsResumeAllowed 0 -Type DWord
 Stop-Process -Name CrossDeviceResume -Force -ErrorAction SilentlyContinue
+
+# 2. Realtek power saving off: find the Wi-Fi adapter's driver key
+$guid  = (Get-NetAdapter -Name Wi-Fi).InterfaceGuid
+$class = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}'
+$key   = Get-ChildItem $class -ErrorAction SilentlyContinue | Where-Object {
+    (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).NetCfgInstanceId -eq $guid
+} | Select-Object -First 1
+Get-ItemProperty $key.PSPath -Name bLeisurePs, PciASPM   # note the old values
+Set-ItemProperty $key.PSPath -Name bLeisurePs -Value '0'
+Set-ItemProperty $key.PSPath -Name PciASPM -Value '0'
+Restart-NetAdapter -Name Wi-Fi
 ```
 
-The normal Wi-Fi connection is not touched and stays up. What you lose: casting to a TV or
-wireless display (Miracast, Win+K), Nearby sharing, Mobile hotspot, and picking up phone apps
-on the PC.
+Adjust `-Name Wi-Fi` if your adapter has another name (`Get-NetAdapter` lists them). Skip
+part 2 if the key has no `bLeisurePs` value: that is not a Realtek driver with this setting.
+Restarting the adapter drops Wi-Fi for a few seconds, which also ends the SSH tunnel; the
+tunnel scripts reconnect by themselves. What you lose: casting to a TV or wireless display
+(Miracast, Win+K), Nearby sharing, Mobile hotspot, picking up phone apps on the PC, and some
+battery life on a laptop.
 
-**Revert.**
+**Revert.** Put back the old values printed above (the defaults here were `bLeisurePs=2`,
+`PciASPM=5`); `$key` comes from part 2 of the fix:
 
 ```powershell
 Get-PnpDevice -FriendlyName 'Microsoft Wi-Fi Direct Virtual Adapter*' -PresentOnly |
     Enable-PnpDevice -Confirm:$false
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP' RomeSdkChannelUserAuthzPolicy 1 -Type DWord
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Configuration' IsResumeAllowed 1 -Type DWord
+Set-ItemProperty $key.PSPath -Name bLeisurePs -Value '2'
+Set-ItemProperty $key.PSPath -Name PciASPM -Value '5'
+Restart-NetAdapter -Name Wi-Fi
 ```
 
-**Result.** Before: freezes of 2.5 to 3.1 s, up to three within half a minute during RDP
-use, including in the evening hours where they were most frequent. After turning Wi-Fi
-Direct and the cross-device features off: 20 minutes of RDP use in the same evening hours,
-4605 pings at a 250 ms interval, no reply over 300 ms and only 4 over 50 ms. The driver's
-power saving was then put back to its defaults (`bLeisurePs=2`, `PciASPM=5`), so the Wi-Fi
-Direct change is the only one in place. Run the ping loop above during normal use to
-confirm on your own machine; note the time of any freeze.
+**Check after a restart.** Windows starts `CrossDeviceResume` again at boot unless
+`IsResumeAllowed` is 0, and a driver update can bring the Wi-Fi Direct adapter or the
+driver defaults back. Run the ping loop above during normal use; note the time of any
+freeze.
 
 **If it still freezes.** Turn off band steering ("Smart Connect") on the router, so it stops
 nudging the laptop between its 2.4 and 5 GHz networks. Test once over Ethernet or a USB
