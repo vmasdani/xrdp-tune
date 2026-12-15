@@ -84,8 +84,9 @@ administrator PowerShell, then restart Windows:
 
 3. [misc/windows-thinclient.bat](misc/windows-thinclient.bat) last (double-click; it asks
    for administrator rights). It adds what the other two leave out: battery-aware power
-   settings, Wi-Fi Direct and Realtek Wi-Fi power saving off against
-   [2-3 s freezes](#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct-and-power-saving),
+   settings, the Connected Devices Platform, Wi-Fi Direct and Realtek Wi-Fi power saving
+   off against
+   [2-3 s freezes](#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-connected-devices-platform),
    eMMC care. Details: [misc/README.md](misc/README.md#windows-thin-client).
 
 Both one-liners download and run code from the internet as administrator; read the
@@ -134,7 +135,7 @@ session kept open until the last check passes:
 | Know what each script does | [Scripts](#scripts) |
 | Fix a black screen after a restart | [After a manual restart](#after-a-manual-restart) |
 | Check codec, nice levels, BBR | [Checks](#checks) |
-| Fix 2-3 s freezes on a Wi-Fi client | [Troubleshooting: periodic RDP freezes on Wi-Fi](#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct-and-power-saving) |
+| Fix 2-3 s freezes on a Wi-Fi client | [Troubleshooting: periodic RDP freezes on Wi-Fi](#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-connected-devices-platform) |
 | Tune a Windows thin client or gaming PC | [misc/](misc/README.md) |
 | Tune an old Windows laptop | [laptop-windows/](laptop-windows/README.md) |
 | Terminal tools, editor, browser access | [Rust CLI tools](#rust-cli-tools), [Editor: Lite XL](#editor-lite-xl), [Browser access (H.264)](#browser-access-h264) |
@@ -421,7 +422,7 @@ sudo grep -aiE 'gfx|rfx|h\.?264|codec' /var/log/xrdp.log | tail   # needs LogLev
   Flameshot). Combos that Android or One UI grab first never arrive; pick bindings around them.
 - 5 GHz Wi-Fi. Colour depth must stay 32 bpp or GFX turns off.
 
-## Troubleshooting: periodic 2-3 s RDP freezes on Wi-Fi (Wi-Fi Direct and power saving)
+## Troubleshooting: periodic 2-3 s RDP freezes on Wi-Fi (Connected Devices Platform)
 
 **Symptom.** The RDP session (mstsc over the local SSH tunnel to xrdp) freezes for 2 to 3
 seconds every few minutes while you are using it, then carries on as if nothing happened.
@@ -444,31 +445,44 @@ together, which points at the client's own Wi-Fi radio, not at the router or the
 link. A spike on the router ping alone does not prove the router is at fault: that ping
 crosses the same Wi-Fi link.
 
-**Root cause: two sources, and both have to go.** Either one alone still lets freezes
-through.
+**Root cause: the Connected Devices Platform.** Windows' Connected Devices Platform (the
+`CDPSvc` service and each user's `CDPUserSvc_xxxxx`) runs the cross-device features: sharing
+across devices, Nearby sharing, cross-device resume, Phone Link. It keeps looking for nearby
+devices over the Wi-Fi card, through the Wi-Fi Direct virtual adapters (Device Manager >
+Network adapters, "Microsoft Wi-Fi Direct Virtual Adapter") and other discovery. While it
+does, the card leaves your access point's channel for a moment; your traffic waits until it
+comes back, then arrives all at once. This does not show up as a Windows background scan,
+which is why a Wi-Fi trace of WLAN AutoConfig finds nothing. Turning off the individual
+features is not enough: the services keep running, and Windows starts them again on demand
+and at every boot. The freezes stopped only once the services were disabled.
 
-1. **Wi-Fi Direct and the cross-device features.** Windows keeps Wi-Fi Direct virtual
-   adapters on the same card (Device Manager > Network adapters, "Microsoft Wi-Fi Direct
-   Virtual Adapter"). Cross-device resume (the `CrossDeviceResume` process) and sharing
-   across devices (Settings > Apps > Advanced app settings > Share across devices) use them
-   for discovery. While Wi-Fi Direct listens or searches, the card leaves your access
-   point's channel for a moment; your traffic waits until it comes back, then arrives all at
-   once. This does not show up as a Windows background scan, which is why a Wi-Fi trace of
-   WLAN AutoConfig finds nothing.
-2. **The Realtek driver's power saving.** Leisure Power Save (hidden driver value
-   `bLeisurePs=2`) lets the radio doze between bursts of traffic, and PCIe ASPM
-   (`PciASPM=5`) lets the card's PCIe link sleep. Waking up late holds frames the same way.
-   Windows' own Wi-Fi power plan setting does not control these; they sit in the adapter's
-   driver key.
+Two related settings were turned off on the way and stay part of the fix, because each
+appeared to help for a while: the Wi-Fi Direct virtual adapter, and the Realtek driver's
+power saving (Leisure Power Save, hidden driver value `bLeisurePs=2`, and PCIe ASPM,
+`PciASPM=5`, which let the radio and its PCIe link doze between bursts of traffic; Windows'
+power plan does not reach them). Whether disabling the services alone would be enough was
+not tested.
 
-How the two were told apart:
+How it was narrowed down, in order:
 
-| Wi-Fi Direct and cross-device | Realtek power saving | Result |
-|---|---|---|
-| on | on (default) | freezes every few minutes |
-| on | off | clean for 15 minutes, then a 3104 ms freeze |
-| off | off | 20 minutes of RDP use, 4605 pings at 250 ms, none over 300 ms, 4 over 50 ms |
-| off (cross-device resume restarted at boot) | on again | freezes back the next morning: 1149 ms, 3033 ms |
+| Wi-Fi Direct and cross-device settings | CDP services | Realtek power saving | Result |
+|---|---|---|---|
+| on | running | on (default) | freezes every few minutes |
+| on | running | off | clean for 15 minutes, then a 3104 ms freeze |
+| off, `CrossDeviceResume` stopped | running | off | 20 minutes of RDP use, 4605 pings at 250 ms, none over 300 ms |
+| off, `CrossDeviceResume` back after a restart | running | on again | freezes back the next morning: 1149 ms, 3033 ms |
+| off, cross-device and OneDrive resume off for good | running | off | freezes back |
+| off | **stopped, then disabled** | off | no freezes: 5-minute check, 533 pings to the router, none lost, worst 12 ms |
+
+The pattern is the CDP services: every setup with them running froze sooner or later, even
+when it looked clean for 15 to 20 minutes.
+
+**Not a Wi-Fi problem: pings to 1.1.1.1 that time out alone.** With the freezes gone, the
+ping loop can still show `cf=` blank now and then while the router answers in 1 to 2 ms.
+Cloudflare and some ISPs answer only so many pings, so a lone lost ping to one internet
+host means nothing. Ping a second one such as `8.8.8.8` at the same time: only when both
+drop together while the router answers is the internet line itself out (here once, for
+about 12 s), and that is the ISP's side, not the laptop's.
 
 **What was ruled out on the way.**
 
@@ -482,8 +496,9 @@ How the two were told apart:
   5 GHz channel (149, 6% utilisation), above the driver's roaming threshold of -70.
 - Windows' own Wi-Fi power plan: the laptop was on the charger at max performance.
 
-**Fix.** [misc/windows-thinclient.bat](misc/README.md#windows-thin-client) does both
-(`$DisableWifiDirect`, `$DisableRealtekWifiPowerSave`). By hand, in an elevated
+**Fix.** [misc/windows-thinclient.bat](misc/README.md#windows-thin-client) does all of it
+(`$DisableWifiDirect` for the CDP services, Wi-Fi Direct and the cross-device features;
+`$DisableRealtekWifiPowerSave` for the driver's power saving). By hand, in an elevated
 (administrator) PowerShell:
 
 ```powershell

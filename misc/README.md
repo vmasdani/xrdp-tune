@@ -73,7 +73,7 @@ used open-source projects, but read the repository first if you want to know wha
   resume too), sharing across devices, Nearby sharing, and the Connected Devices Platform
   under them: policy `EnableCdp=0`, `CDPSvc` disabled, and the `CDPUserSvc` template
   disabled so no per-user copy starts again. They take the Wi-Fi card off its channel now
-  and then, which freezes RDP for 2 to 3 s (see [Troubleshooting](../README.md#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct-and-power-saving)).
+  and then, which freezes RDP for 2 to 3 s (see [Troubleshooting](../README.md#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-connected-devices-platform)).
   The cost is casting to a TV or wireless display (Miracast, Win+K), Nearby sharing, Mobile
   hotspot, Phone Link and clipboard sync across devices; `$DisableWifiDirect = $false` keeps
   them.
