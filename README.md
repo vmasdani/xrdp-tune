@@ -64,6 +64,34 @@ no H.264 decode) and Windows mstsc (H.264 when xrdp is built with x264).
    Log in with the desktop user's name and password on the VPS. Details:
    [From Windows](#from-windows).
 
+Optional, to make the Windows client lighter. Run them in this order, each from an
+administrator PowerShell, then restart Windows:
+
+1. [Win11Debloat](https://github.com/Raphire/Win11Debloat): removes preinstalled apps and
+   turns off ads and suggestions. The default mode is a good start.
+
+   ```
+   & ([scriptblock]::Create((irm "https://debloat.raphi.re/")))
+   ```
+
+2. [Chris Titus Tech WinUtil](https://github.com/ChrisTitusTech/winutil): Tweaks tab >
+   **Standard** > apply. Skip the Ultimate Performance power plan on a laptop that runs on
+   battery.
+
+   ```
+   irm "https://christitus.com/win" | iex
+   ```
+
+3. [misc/windows-thinclient.bat](misc/windows-thinclient.bat) last (double-click; it asks
+   for administrator rights). It adds what the other two leave out: battery-aware power
+   settings, Wi-Fi Direct and Realtek Wi-Fi power saving off against
+   [2-3 s freezes](#troubleshooting-periodic-2-3-s-rdp-freezes-on-wi-fi-wi-fi-direct-and-power-saving),
+   eMMC care. Details: [misc/README.md](misc/README.md#windows-thin-client).
+
+Both one-liners download and run code from the internet as administrator; read the
+projects first if you want to know what runs. Win11Debloat or WinUtil may block Location
+through a policy, which `netsh wlan show interfaces` then needs for signal readings.
+
 ### Optional: hardening
 
 Only after you have connected through the Cloudflare Tunnel at least once, and with one SSH
